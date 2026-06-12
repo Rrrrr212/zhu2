@@ -1,0 +1,60 @@
+diff --git a/Untitled-1.diff b/Untitled-1.diff
+new file mode 100644
+index 000000000..e5bb13d8e
+--- /dev/null
++++ b/Untitled-1.diff
+@@ -0,0 +1,17 @@
++--- a/server/forge/github/parse.go  (修复前)
+++++ b/server/forge/github/parse.go  (修复后)
++@@ -122,6 +122,14 @@ func parsePushHook(hook *github.PushEvent) (_ *model.Repo, _ *model.Pipeline, cu
++ 		return repo, pipeline, "", ""
++ 	}
++ 
+++	// On a force push the "before" commit may be unreachable after the
+++	// history rewrite. Comparing against it (CompareCommits) fails with a
+++	// 404 on the forge, so the previous commit must be empty to make the
+++	// downstream changed-files lookup fall back to the head commit only.
+++	if hook.GetForced() {
+++		log.Debug().Msgf("detected force push on push hook [%d]", hook.GetPushID())
+++		return repo, pipeline, hook.GetHeadCommit().GetID(), ""
+++	}
+++
++ 	return repo, pipeline, hook.GetHeadCommit().GetID(), hook.GetBefore()
++ }
+\ No newline at end of file
+diff --git a/mockedHTTPClient := github_mock.go b/mockedHTTPClient := github_mock.go
+new file mode 100644
+index 000000000..451ab721a
+--- /dev/null
++++ b/mockedHTTPClient := github_mock.go	
+@@ -0,0 +1,29 @@
++mockedHTTPClient := github_mock.NewMockedHTTPClient(
++    // force push 场景会走这个路径（prev == "" 时用 GetCommit）
++    github_mock.WithRequestMatch(
++        github_mock.GetReposCommitsByOwnerByRepoByRef,
++        github.RepositoryCommit{
++            Files: []*github.CommitFile{
++                {Filename: github.Ptr("README.md")},
++                {Filename: github.Ptr("main.go")},
++            },
++        },
++    ),
++    // 普通 push 场景走这个路径（prev != "" 时用 CompareCommits）
++    github_mock.WithRequestMatch(
++        github_mock.GetReposCompareByOwnerByRepoByBasehead,
++        github.CommitsComparison{
++            Files: []*github.CommitFile{
++                {Filename: github.Ptr("main.go")},
++            },
++        },
++    ),
++    // PR 场景
++    github_mock.WithRequestMatch(
++        github_mock.GetReposPullsFilesByOwnerByRepoByPullNumber,
++        []*github.CommitFile{
++            {Filename: github.Ptr("README.md")},
++            {Filename: github.Ptr("main.go")},
++        },
++    ),
++)
+\ No newline at end of file

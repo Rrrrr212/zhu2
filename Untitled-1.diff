@@ -1,0 +1,17 @@
+--- a/server/forge/github/parse.go  (修复前)
++++ b/server/forge/github/parse.go  (修复后)
+@@ -122,6 +122,14 @@ func parsePushHook(hook *github.PushEvent) (_ *model.Repo, _ *model.Pipeline, cu
+ 		return repo, pipeline, "", ""
+ 	}
+ 
++	// On a force push the "before" commit may be unreachable after the
++	// history rewrite. Comparing against it (CompareCommits) fails with a
++	// 404 on the forge, so the previous commit must be empty to make the
++	// downstream changed-files lookup fall back to the head commit only.
++	if hook.GetForced() {
++		log.Debug().Msgf("detected force push on push hook [%d]", hook.GetPushID())
++		return repo, pipeline, hook.GetHeadCommit().GetID(), ""
++	}
++
+ 	return repo, pipeline, hook.GetHeadCommit().GetID(), hook.GetBefore()
+ }
